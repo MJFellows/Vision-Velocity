@@ -66,7 +66,7 @@ export function createCharity(input: CreateCharityInput) {
   return api.post<{ data: Charity }>('/api/admin/charities', input);
 }
 
-export type UpdateCharityInput = Partial<CreateCharityInput> & { subscription_status?: string; annual_membership_fee_paid?: boolean };
+export type UpdateCharityInput = Partial<CreateCharityInput> & { subscription_status?: string; annual_membership_fee_paid?: boolean; is_deleted?: boolean };
 
 export function updateCharity(id: string, input: UpdateCharityInput) {
   return api.patch<{ data: Charity }>(`/api/admin/charities/${id}`, input);

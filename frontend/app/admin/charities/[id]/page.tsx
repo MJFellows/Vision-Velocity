@@ -2,7 +2,7 @@
 
 import { useEffect, useState, useCallback } from 'react';
 import Link from 'next/link';
-import { useParams } from 'next/navigation';
+import { useParams, useRouter } from 'next/navigation';
 import { AdminLayout } from '@/components/layouts/AdminLayout';
 import { Card, CardHeader, CardTitle } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
@@ -24,6 +24,11 @@ export default function CharityDetailPage() {
   const [error, setError] = useState<string | null>(null);
   const [confirmingApproval, setConfirmingApproval] = useState(false);
   const [isApproving, setIsApproving] = useState(false);
+  const router = useRouter();
+  const [confirmingRevoke, setConfirmingRevoke] = useState(false);
+  const [confirmingDelete, setConfirmingDelete] = useState(false);
+  const [isChangingStatus, setIsChangingStatus] = useState(false);
+  const [actionError, setActionError] = useState<string | null>(null);
   const [approvalMessage, setApprovalMessage] = useState<string | null>(null);
   const [panelOpen, setPanelOpen] = useState(false);
   const [panelLoading, setPanelLoading] = useState(false);
@@ -133,6 +138,37 @@ export default function CharityDetailPage() {
     }
   };
 
+  // Approved -> not approved returns the charity to "trial" (awaiting approval),
+  // the same state a new public signup starts in. The charity portal stays
+  // reachable in that state; only "inactive" blocks sign-in.
+  const handleRevokeApproval = async () => {
+    setIsChangingStatus(true);
+    setActionError(null);
+    try {
+      await updateCharity(id, { subscription_status: 'trial' });
+      setConfirmingRevoke(false);
+      await loadCharity();
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : 'Could not change this charity\'s approval.');
+    } finally {
+      setIsChangingStatus(false);
+    }
+  };
+
+  // Soft delete: the charity is hidden from the admin list and can no longer sign in.
+  // Its orders and events are kept, and the audit log records the change.
+  const handleDelete = async () => {
+    setIsChangingStatus(true);
+    setActionError(null);
+    try {
+      await updateCharity(id, { is_deleted: true });
+      router.push('/admin/charities');
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : 'Could not delete this charity.');
+      setIsChangingStatus(false);
+    }
+  };
+
   const handleLogInteraction = async (values: InteractionFormValues) => {
     await createInteraction({
       charity_id: id,
@@ -186,9 +222,19 @@ export default function CharityDetailPage() {
           <Button variant="outline" onClick={() => openSamePostcode(0)}>
             Suppliers &amp; Bunnings in same postcode
           </Button>
+          {charity.subscription_status === 'active' && !confirmingRevoke && !confirmingDelete && (
+            <Button variant="outline" onClick={() => setConfirmingRevoke(true)}>
+              Mark as not approved
+            </Button>
+          )}
           <Button variant="outline" onClick={() => setIsEditing((v) => !v)}>
             {isEditing ? 'Cancel' : 'Edit'}
           </Button>
+          {!confirmingDelete && (
+            <Button variant="outline" className="text-red-700" onClick={() => setConfirmingDelete(true)}>
+              Delete
+            </Button>
+          )}
         </div>
       </div>
 
@@ -221,6 +267,44 @@ export default function CharityDetailPage() {
             </Button>
           </div>
         </Card>
+      )}
+
+      {confirmingRevoke && (
+        <Card className="mb-6 max-w-lg">
+          <p className="mb-4 text-sm">
+            Marking {charity.name} as not approved sets it back to awaiting approval. You can approve it again later.
+          </p>
+          <div className="flex gap-2">
+            <Button onClick={handleRevokeApproval} isLoading={isChangingStatus}>
+              Confirm not approved
+            </Button>
+            <Button variant="ghost" onClick={() => setConfirmingRevoke(false)} disabled={isChangingStatus}>
+              Cancel
+            </Button>
+          </div>
+        </Card>
+      )}
+
+      {confirmingDelete && (
+        <Card className="mb-6 max-w-lg">
+          <p className="mb-4 text-sm">
+            Delete {charity.name}? It will be removed from the charities list and its sign-in will stop working. Its orders and events are kept. This can only be reversed by a developer.
+          </p>
+          <div className="flex gap-2">
+            <Button onClick={handleDelete} isLoading={isChangingStatus} className="bg-red-700 hover:bg-red-800">
+              Confirm delete
+            </Button>
+            <Button variant="ghost" onClick={() => setConfirmingDelete(false)} disabled={isChangingStatus}>
+              Cancel
+            </Button>
+          </div>
+        </Card>
+      )}
+
+      {actionError && (
+        <p role="alert" className="mb-6 max-w-lg text-sm text-red-700">
+          {actionError}
+        </p>
       )}
 
       {approvalMessage && (
