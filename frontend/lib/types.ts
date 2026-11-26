@@ -11,7 +11,7 @@
 // ---------------------------------------------------------------------------
 
 export type OwnerPerson = 'rita' | 'natalie';
-export type CharitySubscriptionStatus = 'trial' | 'active' | 'inactive';
+export type CharitySubscriptionStatus = 'trial' | 'active' | 'inactive' | 'denied';
 export type OrderStatus = 'pending' | 'confirmed' | 'scheduled' | 'delivered' | 'cancelled';
 export type SupplierContactRole = 'category_manager' | 'store_manager' | 'supply_manager' | 'other';
 export type SupplierRelationshipStatus =

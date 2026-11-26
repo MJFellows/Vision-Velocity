@@ -44,7 +44,7 @@ export async function requireCharityCaller(request: Request): Promise<CharityCal
     .maybeSingle();
   if (error) throw error;
   const charity = (row as unknown as { charities: { name: string; is_deleted: boolean; subscription_status: string } | null } | null)?.charities;
-  if (!row || !row.is_active || !charity || charity.is_deleted || charity.subscription_status === 'inactive') {
+  if (!row || !row.is_active || !charity || charity.is_deleted || ['inactive', 'denied'].includes(charity.subscription_status)) {
     throw new ForbiddenError('This sign-in is not linked to an active charity');
   }
   return {

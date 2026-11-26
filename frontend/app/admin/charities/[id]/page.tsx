@@ -27,6 +27,7 @@ export default function CharityDetailPage() {
   const router = useRouter();
   const [confirmingRevoke, setConfirmingRevoke] = useState(false);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
+  const [confirmingDeny, setConfirmingDeny] = useState(false);
   const [isChangingStatus, setIsChangingStatus] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
   const [approvalMessage, setApprovalMessage] = useState<string | null>(null);
@@ -155,6 +156,35 @@ export default function CharityDetailPage() {
     }
   };
 
+  // Trial (awaiting approval) -> denied. Denied charities cannot sign in to the portal.
+  const handleDeny = async () => {
+    setIsChangingStatus(true);
+    setActionError(null);
+    try {
+      await updateCharity(id, { subscription_status: 'denied' });
+      setConfirmingDeny(false);
+      await loadCharity();
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : 'Could not deny this charity.');
+    } finally {
+      setIsChangingStatus(false);
+    }
+  };
+
+  // Denied -> awaiting approval, so it can be reviewed again.
+  const handleReopen = async () => {
+    setIsChangingStatus(true);
+    setActionError(null);
+    try {
+      await updateCharity(id, { subscription_status: 'trial' });
+      await loadCharity();
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : 'Could not reopen this charity.');
+    } finally {
+      setIsChangingStatus(false);
+    }
+  };
+
   // Soft delete: the charity is hidden from the admin list and can no longer sign in.
   // Its orders and events are kept, and the audit log records the change.
   const handleDelete = async () => {
@@ -216,8 +246,18 @@ export default function CharityDetailPage() {
           )}
         </div>
         <div className="flex gap-2">
-          {charity.subscription_status === 'trial' && !confirmingApproval && (
+          {charity.subscription_status === 'trial' && !confirmingApproval && !confirmingDeny && (
             <Button onClick={() => setConfirmingApproval(true)}>Approve</Button>
+          )}
+          {charity.subscription_status === 'trial' && !confirmingApproval && !confirmingDeny && (
+            <Button variant="outline" onClick={() => setConfirmingDeny(true)}>
+              Deny
+            </Button>
+          )}
+          {charity.subscription_status === 'denied' && (
+            <Button variant="outline" onClick={handleReopen} isLoading={isChangingStatus}>
+              Reopen for review
+            </Button>
           )}
           <Button variant="outline" onClick={() => openSamePostcode(0)}>
             Suppliers &amp; Bunnings in same postcode
@@ -263,6 +303,22 @@ export default function CharityDetailPage() {
               Confirm approval
             </Button>
             <Button variant="ghost" onClick={() => setConfirmingApproval(false)} disabled={isApproving}>
+              Cancel
+            </Button>
+          </div>
+        </Card>
+      )}
+
+      {confirmingDeny && (
+        <Card className="mb-6 max-w-lg">
+          <p className="mb-4 text-sm">
+            Deny {charity.name}? It will not be approved, and it cannot sign in to the charity portal until it is reopened for review.
+          </p>
+          <div className="flex gap-2">
+            <Button onClick={handleDeny} isLoading={isChangingStatus}>
+              Confirm denial
+            </Button>
+            <Button variant="ghost" onClick={() => setConfirmingDeny(false)} disabled={isChangingStatus}>
               Cancel
             </Button>
           </div>

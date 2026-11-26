@@ -16,7 +16,7 @@ const updateCharitySchema = z
     postcode: z.string().regex(/^[0-9]{4}$/, 'Postcode must be 4 digits').nullable(),
     contact_name: z.string().nullable(),
     tax_id: z.string().nullable(),
-    subscription_status: z.enum(['trial', 'active', 'inactive']),
+    subscription_status: z.enum(['trial', 'active', 'inactive', 'denied']),
     annual_membership_fee_paid: z.boolean(),
     bunnings_store_id: z.string().uuid().nullable(),
     internal_notes: z.string().nullable(),

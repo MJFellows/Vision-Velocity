@@ -45,6 +45,7 @@ export function toneForStatus(status: string): BadgeTone {
     case 'follow_up_needed':
       return 'warning';
     case 'inactive':
+    case 'denied':
     case 'cancelled':
     case 'rejected':
     case 'declined':
