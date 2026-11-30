@@ -161,6 +161,18 @@ export interface Component {
   created_at: string;
   updated_at: string;
   is_deleted: boolean;
+  /** The two most recent prices paid, newest first (from the list endpoint). */
+  recent_purchases?: ComponentPurchase[];
+}
+
+export interface ComponentPurchase {
+  id: string;
+  component_id: string;
+  supplier_id: string | null;
+  price_paid_aud: number;
+  purchased_on: string;
+  created_at: string;
+  suppliers: { store_name: string; supplier_chain: string } | null;
 }
 
 export interface PackageComponentLink {

@@ -44,6 +44,15 @@ export function componentWriteError(error: { code?: string; message?: string }):
   return null;
 }
 
+export const PURCHASE_COLUMNS =
+  'id, component_id, supplier_id, price_paid_aud, purchased_on, created_at, suppliers(store_name, supplier_chain)';
+
+export const purchaseSchema = z.object({
+  supplier_id: z.string().uuid().nullable(),
+  price_paid_aud: z.number().min(0, 'Cannot be negative').max(1_000_000).multipleOf(0.01, 'Use dollars and cents'),
+  purchased_on: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Choose a date'),
+});
+
 export const packageComponentsSchema = z
   .array(z.object({ component_id: z.string().uuid(), quantity: z.number().positive().max(100_000) }))
   .max(100)

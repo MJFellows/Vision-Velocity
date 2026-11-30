@@ -13,6 +13,7 @@ import type {
   BunningsStore,
   Charity,
   Component,
+  ComponentPurchase,
   CustomerInteraction,
   EventCoverType,
   EventStatus,
@@ -454,6 +455,14 @@ export function listComponents(includeInactive = true, search?: string) {
     include_inactive: includeInactive ? 'true' : undefined,
     search: search || undefined,
   });
+}
+
+export function listComponentPurchases(id: string) {
+  return api.get<{ data: ComponentPurchase[] }>(`/api/admin/components/${id}/purchases`);
+}
+
+export function addComponentPurchase(id: string, input: { supplier_id: string | null; price_paid_aud: number; purchased_on: string }) {
+  return api.post<{ data: ComponentPurchase }>(`/api/admin/components/${id}/purchases`, input);
 }
 
 export type ComponentInput = Partial<

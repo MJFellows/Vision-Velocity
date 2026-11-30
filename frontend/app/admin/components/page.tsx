@@ -22,8 +22,11 @@ import {
   updateComponent,
   uploadComponentImage,
   type ComponentInput,
+  listComponentPurchases,
+  addComponentPurchase,
+  listSuppliers,
 } from '@/lib/adminApi';
-import { COMPONENT_STORAGE_LABELS, type Component, type ComponentStorage } from '@/lib/types';
+import { COMPONENT_STORAGE_LABELS, type Component, type ComponentPurchase, type ComponentStorage, type Supplier } from '@/lib/types';
 
 interface Draft {
   name: string;
@@ -241,6 +244,106 @@ function ComponentEditor({
   );
 }
 
+function fmtPurchaseDate(iso: string): string {
+  return new Date(`${iso}T00:00:00`).toLocaleDateString('en-AU', { day: 'numeric', month: 'short', year: 'numeric' });
+}
+
+function supplierLabel(s: { store_name: string; supplier_chain: string } | null): string {
+  return s ? `${s.supplier_chain} – ${s.store_name}` : 'Supplier not recorded';
+}
+
+/** Lists every supplier store (the list endpoint is capped per page). */
+async function loadAllSuppliers(): Promise<Supplier[]> {
+  const all: Supplier[] = [];
+  for (let page = 1; ; page++) {
+    const res = await listSuppliers({ page, pageSize: 200 });
+    all.push(...res.data);
+    if (page >= (res.pagination?.totalPages ?? 1)) return all;
+  }
+}
+
+function PurchasesPanel({ component, onChanged }: { component: Component; onChanged: () => Promise<void> }) {
+  const [rows, setRows] = useState<ComponentPurchase[] | null>(null);
+  const [suppliers, setSuppliers] = useState<Supplier[]>([]);
+  const [supplierId, setSupplierId] = useState('');
+  const [price, setPrice] = useState('');
+  const [date, setDate] = useState(() => new Date().toISOString().split('T')[0]);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const load = useCallback(async () => {
+    try {
+      setRows((await listComponentPurchases(component.id)).data);
+    } catch {
+      setRows([]);
+      setError('Could not load prices paid.');
+    }
+  }, [component.id]);
+
+  useEffect(() => {
+    load();
+    loadAllSuppliers()
+      .then(setSuppliers)
+      .catch(() => setError('Could not load the supplier list.'));
+  }, [load]);
+
+  const add = async (e: FormEvent) => {
+    e.preventDefault();
+    setError(null);
+    const amount = Number(price);
+    if (!price.trim() || Number.isNaN(amount) || amount < 0) return setError('Enter the price paid, for example 4.50.');
+    if (!date) return setError('Choose the date.');
+    setBusy(true);
+    try {
+      await addComponentPurchase(component.id, {
+        supplier_id: supplierId || null,
+        price_paid_aud: Math.round(amount * 100) / 100,
+        purchased_on: date,
+      });
+      setPrice('');
+      await load();
+      await onChanged();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not save the price paid.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className="rounded-card border border-grey p-4 text-sm">
+      <p className="mb-2 font-semibold text-navy">Prices paid</p>
+      {rows === null && <p className="text-charcoal/70">Loading…</p>}
+      {rows?.length === 0 && <p className="mb-3 text-charcoal/70">No prices recorded yet.</p>}
+      {rows && rows.length > 0 && (
+        <ul className="mb-3 divide-y divide-grey">
+          {rows.map((p) => (
+            <li key={p.id} className="py-1.5">
+              {fmtMoney(p.price_paid_aud)} · {supplierLabel(p.suppliers)} · {fmtPurchaseDate(p.purchased_on)}
+            </li>
+          ))}
+        </ul>
+      )}
+      <form onSubmit={add} className="grid gap-3 sm:grid-cols-2" data-form="Add price paid">
+        <Select
+          label="Supplier"
+          value={supplierId}
+          onChange={(e) => setSupplierId(e.target.value)}
+          options={[{ value: '', label: 'Not recorded' }, ...suppliers.map((s) => ({ value: s.id, label: supplierLabel(s) }))]}
+        />
+        <Input label="Price paid ($)" inputMode="decimal" value={price} onChange={(e) => setPrice(e.target.value)} placeholder="e.g. 4.50" />
+        <Input label="Date paid" type="date" value={date} onChange={(e) => setDate(e.target.value)} />
+        <div className="flex items-end">
+          <Button type="submit" isLoading={busy}>
+            Add price paid
+          </Button>
+        </div>
+      </form>
+      {error && <p className="mt-2 text-red-600">{error}</p>}
+    </div>
+  );
+}
+
 function ImageControl({ component, onChanged }: { component: Component; onChanged: (c: Component) => void }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -347,6 +450,7 @@ export default function ComponentsPage() {
             {components?.map((c) => (
               <li key={c.id} className="py-4">
                 {editingId === c.id ? (
+                  <div className="space-y-4">
                   <div className="grid gap-4 sm:grid-cols-[8.5rem_1fr]">
                     <ImageControl component={c} onChanged={replace} />
                     <ComponentEditor
@@ -366,6 +470,8 @@ export default function ComponentsPage() {
                         await load();
                       }}
                     />
+                  </div>
+                  <PurchasesPanel component={c} onChanged={load} />
                   </div>
                 ) : (
                   <div className="flex items-start gap-4">
@@ -393,6 +499,11 @@ export default function ComponentsPage() {
                       <p className="text-charcoal/70">
                         Buy {fmtMoney(c.target_buy_cost_aud)} · Sell {fmtMoney(c.target_sell_price_aud)}
                       </p>
+                      {c.recent_purchases?.map((p) => (
+                        <p key={p.id} className="text-charcoal/70">
+                          Paid {fmtMoney(p.price_paid_aud)} · {supplierLabel(p.suppliers)} · {fmtPurchaseDate(p.purchased_on)}
+                        </p>
+                      ))}
                       {c.comments && <p className="mt-1 whitespace-pre-wrap text-charcoal/70">{c.comments}</p>}
                     </div>
                     <Button
