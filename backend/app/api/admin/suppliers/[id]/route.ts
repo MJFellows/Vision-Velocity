@@ -4,8 +4,9 @@
  *   the original source hours text, facilities and the store contact.
  *
  * PATCH /api/admin/suppliers/:id
- *   Edit store details and the store contact (contact_name, contact_email,
- *   contact_mobile). Opening hours and facilities come from the store import and
+ *   Edit store details, the store contact (contact_name, contact_email,
+ *   contact_mobile, main_contact_position) and event permissions
+ *   (sausage_sizzle_permission, event_permission: unknown | yes | no). Opening hours and facilities come from the store import and
  *   are not editable here. Empty strings should be sent as null to clear a field.
  */
 
@@ -38,6 +39,9 @@ const updateSupplierSchema = z
       .regex(/^[0-9 +()-]{8,20}$/, 'Enter a valid mobile number')
       .nullable(),
     is_active: z.boolean(),
+    sausage_sizzle_permission: z.enum(['unknown', 'yes', 'no']),
+    event_permission: z.enum(['unknown', 'yes', 'no']),
+    main_contact_position: optionalText(150),
   })
   .partial();
 

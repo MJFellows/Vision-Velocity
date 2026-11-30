@@ -31,6 +31,7 @@ import type {
   SamePostcodeCharity,
   SamePostcodeSupplier,
   Supplier,
+  SupplierNote,
   SupplierChain,
   SupplierContact,
 } from './types';
@@ -310,8 +311,23 @@ export type UpdateSupplierInput = Partial<
     | 'contact_email'
     | 'contact_mobile'
     | 'is_active'
+    | 'sausage_sizzle_permission'
+    | 'event_permission'
+    | 'main_contact_position'
   >
 >;
+
+export function listSupplierNotes(supplierId: string) {
+  return api.get<{ data: SupplierNote[] }>(`/api/admin/suppliers/${supplierId}/notes`);
+}
+
+export function addSupplierNote(supplierId: string, note: string) {
+  return api.post<{ data: SupplierNote }>(`/api/admin/suppliers/${supplierId}/notes`, { note });
+}
+
+export function updateSupplierNote(supplierId: string, noteId: string, note: string) {
+  return api.patch<{ data: SupplierNote }>(`/api/admin/suppliers/${supplierId}/notes/${noteId}`, { note });
+}
 
 export function updateSupplier(id: string, input: UpdateSupplierInput) {
   return api.patch<{ data: Supplier }>(`/api/admin/suppliers/${id}`, input);

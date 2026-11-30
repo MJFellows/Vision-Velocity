@@ -233,6 +233,17 @@ export interface SupplierChain {
 }
 
 /** A single supplier store location (Woolworths, Coles, IGA, ...). */
+export type SupplierPermission = 'unknown' | 'yes' | 'no';
+
+export interface SupplierNote {
+  id: string;
+  supplier_id: string;
+  note: string;
+  created_by_email: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
 export interface Supplier {
   id: string;
   supplier_chain: string;
@@ -251,6 +262,9 @@ export interface Supplier {
   contact_name: string | null;
   contact_email: string | null;
   contact_mobile: string | null;
+  sausage_sizzle_permission: SupplierPermission;
+  event_permission: SupplierPermission;
+  main_contact_position: string | null;
   is_active: boolean;
   created_at: string;
   updated_at: string;

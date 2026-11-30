@@ -9,6 +9,7 @@ import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { SupplierForm } from '@/components/forms/SupplierForm';
 import { OpeningHoursTable } from '@/components/OpeningHoursTable';
+import { SupplierPermissionsCard, SupplierNotesCard } from '@/components/SupplierStoreCards';
 import { getSupplier, updateSupplier, type UpdateSupplierInput } from '@/lib/adminApi';
 import type { Supplier } from '@/lib/types';
 
@@ -148,12 +149,22 @@ export default function SupplierDetailPage() {
           </dl>
         </Card>
 
+        <SupplierPermissionsCard
+          supplier={supplier}
+          onSaved={(s) => {
+            setSupplier(s);
+            setMessage('Supplier saved.');
+          }}
+        />
+
         <Card>
           <CardHeader>
             <CardTitle>Opening hours</CardTitle>
           </CardHeader>
           <OpeningHoursTable hours={supplier.opening_hours} raw={supplier.opening_hours_raw} />
         </Card>
+
+        <SupplierNotesCard supplierId={supplier.id} />
 
         <Card className="lg:col-span-2">
           <CardHeader>
