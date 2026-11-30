@@ -461,6 +461,14 @@ export function listComponentPurchases(id: string) {
   return api.get<{ data: ComponentPurchase[] }>(`/api/admin/components/${id}/purchases`);
 }
 
+export function updateComponentPurchase(
+  componentId: string,
+  purchaseId: string,
+  input: Partial<{ supplier_id: string | null; price_paid_aud: number; purchased_on: string }>
+) {
+  return api.patch<{ data: ComponentPurchase }>(`/api/admin/components/${componentId}/purchases/${purchaseId}`, input);
+}
+
 export function addComponentPurchase(id: string, input: { supplier_id: string | null; price_paid_aud: number; purchased_on: string }) {
   return api.post<{ data: ComponentPurchase }>(`/api/admin/components/${id}/purchases`, input);
 }

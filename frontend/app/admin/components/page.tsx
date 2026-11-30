@@ -24,6 +24,7 @@ import {
   type ComponentInput,
   listComponentPurchases,
   addComponentPurchase,
+  updateComponentPurchase,
   listSuppliers,
 } from '@/lib/adminApi';
 import { COMPONENT_STORAGE_LABELS, type Component, type ComponentPurchase, type ComponentStorage, type Supplier } from '@/lib/types';
@@ -264,19 +265,21 @@ async function loadAllSuppliers(): Promise<Supplier[]> {
 
 function PurchasesPanel({ component, onChanged }: { component: Component; onChanged: () => Promise<void> }) {
   const [rows, setRows] = useState<ComponentPurchase[] | null>(null);
-  const [suppliers, setSuppliers] = useState<Supplier[]>([]);
+  const [suppliers, setSuppliers] = useState<Supplier[] | null>(null);
   const [supplierId, setSupplierId] = useState('');
   const [price, setPrice] = useState('');
   const [date, setDate] = useState(() => new Date().toISOString().split('T')[0]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [draft, setDraft] = useState({ supplierId: '', price: '', date: '' });
 
   const load = useCallback(async () => {
     try {
       setRows((await listComponentPurchases(component.id)).data);
     } catch {
       setRows([]);
-      setError('Could not load prices paid.');
+      setError('Could not load prices paid. Refresh the page and try again.');
     }
   }, [component.id]);
 
@@ -284,27 +287,66 @@ function PurchasesPanel({ component, onChanged }: { component: Component; onChan
     load();
     loadAllSuppliers()
       .then(setSuppliers)
-      .catch(() => setError('Could not load the supplier list.'));
+      .catch(() => {
+        setSuppliers([]);
+        setError('Could not load the supplier list. Refresh the page and try again.');
+      });
   }, [load]);
+
+  const parseAmount = (v: string): number | null => {
+    const n = Number(v);
+    if (!v.trim() || Number.isNaN(n) || n < 0) return null;
+    return Math.round(n * 100) / 100;
+  };
+
+  // While the list is loading, the first option says so instead of looking empty.
+  const supplierOptions = [
+    { value: '', label: suppliers === null ? 'Loading suppliers…' : 'Not recorded' },
+    ...(suppliers ?? []).map((s) => ({ value: s.id, label: supplierLabel(s) })),
+  ];
 
   const add = async (e: FormEvent) => {
     e.preventDefault();
     setError(null);
-    const amount = Number(price);
-    if (!price.trim() || Number.isNaN(amount) || amount < 0) return setError('Enter the price paid, for example 4.50.');
+    const amount = parseAmount(price);
+    if (amount === null) return setError('Enter the price paid, for example 4.50.');
     if (!date) return setError('Choose the date.');
     setBusy(true);
     try {
-      await addComponentPurchase(component.id, {
-        supplier_id: supplierId || null,
-        price_paid_aud: Math.round(amount * 100) / 100,
-        purchased_on: date,
-      });
+      await addComponentPurchase(component.id, { supplier_id: supplierId || null, price_paid_aud: amount, purchased_on: date });
       setPrice('');
       await load();
       await onChanged();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not save the price paid.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const startEdit = (p: ComponentPurchase) => {
+    setError(null);
+    setEditingId(p.id);
+    setDraft({ supplierId: p.supplier_id ?? '', price: String(p.price_paid_aud), date: p.purchased_on });
+  };
+
+  const saveEdit = async (purchaseId: string) => {
+    setError(null);
+    const amount = parseAmount(draft.price);
+    if (amount === null) return setError('Enter the price paid, for example 4.50.');
+    if (!draft.date) return setError('Choose the date.');
+    setBusy(true);
+    try {
+      await updateComponentPurchase(component.id, purchaseId, {
+        supplier_id: draft.supplierId || null,
+        price_paid_aud: amount,
+        purchased_on: draft.date,
+      });
+      setEditingId(null);
+      await load();
+      await onChanged();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not save the change.');
     } finally {
       setBusy(false);
     }
@@ -318,27 +360,52 @@ function PurchasesPanel({ component, onChanged }: { component: Component; onChan
       {rows && rows.length > 0 && (
         <ul className="mb-3 divide-y divide-grey">
           {rows.map((p) => (
-            <li key={p.id} className="py-1.5">
-              {fmtMoney(p.price_paid_aud)} · {supplierLabel(p.suppliers)} · {fmtPurchaseDate(p.purchased_on)}
+            <li key={p.id} className="py-2">
+              {editingId === p.id ? (
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <Select
+                    label="Supplier"
+                    value={draft.supplierId}
+                    onChange={(e) => setDraft({ ...draft, supplierId: e.target.value })}
+                    options={supplierOptions}
+                  />
+                  <Input label="Price paid ($)" inputMode="decimal" value={draft.price} onChange={(e) => setDraft({ ...draft, price: e.target.value })} />
+                  <Input label="Date paid" type="date" value={draft.date} onChange={(e) => setDraft({ ...draft, date: e.target.value })} />
+                  <div className="flex items-end gap-2">
+                    <Button type="button" onClick={() => saveEdit(p.id)} isLoading={busy}>
+                      Save
+                    </Button>
+                    <Button type="button" variant="outline" onClick={() => setEditingId(null)} disabled={busy}>
+                      Cancel
+                    </Button>
+                  </div>
+                </div>
+              ) : (
+                <div className="flex items-center justify-between gap-3">
+                  <span>
+                    {fmtMoney(p.price_paid_aud)} · {supplierLabel(p.suppliers)} · {fmtPurchaseDate(p.purchased_on)}
+                  </span>
+                  <button type="button" onClick={() => startEdit(p)} className="flex-none text-xs text-charcoal/70 underline">
+                    Edit
+                  </button>
+                </div>
+              )}
             </li>
           ))}
         </ul>
       )}
-      <form onSubmit={add} className="grid gap-3 sm:grid-cols-2" data-form="Add price paid">
-        <Select
-          label="Supplier"
-          value={supplierId}
-          onChange={(e) => setSupplierId(e.target.value)}
-          options={[{ value: '', label: 'Not recorded' }, ...suppliers.map((s) => ({ value: s.id, label: supplierLabel(s) }))]}
-        />
-        <Input label="Price paid ($)" inputMode="decimal" value={price} onChange={(e) => setPrice(e.target.value)} placeholder="e.g. 4.50" />
-        <Input label="Date paid" type="date" value={date} onChange={(e) => setDate(e.target.value)} />
-        <div className="flex items-end">
-          <Button type="submit" isLoading={busy}>
-            Add price paid
-          </Button>
-        </div>
-      </form>
+      {editingId === null && (
+        <form onSubmit={add} className="grid gap-3 sm:grid-cols-2" data-form="Add price paid">
+          <Select label="Supplier" value={supplierId} onChange={(e) => setSupplierId(e.target.value)} options={supplierOptions} />
+          <Input label="Price paid ($)" inputMode="decimal" value={price} onChange={(e) => setPrice(e.target.value)} placeholder="e.g. 4.50" />
+          <Input label="Date paid" type="date" value={date} onChange={(e) => setDate(e.target.value)} />
+          <div className="flex items-end">
+            <Button type="submit" isLoading={busy}>
+              Add price paid
+            </Button>
+          </div>
+        </form>
+      )}
       {error && <p className="mt-2 text-red-600">{error}</p>}
     </div>
   );
